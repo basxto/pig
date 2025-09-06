@@ -95,6 +95,39 @@
             }
         },
         {
+            "label": "build debug extreme",
+            "type": "shell",
+            "command": "make",
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "args": [
+                "DEBUG=1",
+                "CFLAGS=\"-DDEBUG=1\""
+            ],
+            "presentation": {
+                "reveal": "silent"
+            }
+        },
+        {
+            "label": "build debug extreme (force)",
+            "type": "shell",
+            "command": "make",
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "args": [
+                "DEBUG=1",
+                "CFLAGS=\"-DDEBUG=1\"",
+                "-B"
+            ],
+            "presentation": {
+                "reveal": "silent"
+            }
+        },
+        {
             "label": "run",
             "type": "shell",
             "command": "make",

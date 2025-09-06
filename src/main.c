@@ -8,7 +8,7 @@
 #include "../build/blowharder_bridge_2bpp.c"
 
 #ifndef DEBUG
-#define DEBUG      (0)
+#define DEBUG      (1)
 #endif
 
 // palettes from doavi
@@ -240,6 +240,14 @@ void generate_overworld(){
                 }else if(tile > last_tile){
                     direction_index = 3;
                 }
+                write_hex(0,0,tile);
+                write_hex(0,1,last_tile);
+                write_hex(3,0,direction_index);
+                write_hex(3,1,last_direction);
+                write_hex(6,1,last_node);
+                write_hex(9,0,visited);
+                write_hex(9,1,next_tile);
+                wait_vbl_done();
                 // add edge to this node
                 --last_node;
                 graph[tile][direction_index].destination = last_node;
@@ -247,9 +255,25 @@ void generate_overworld(){
                 graph[last_node][last_direction].destination = tile;
                 graph[last_node][last_direction].length = last_distance;
                 // goes on in next if
+                /*uint8_t value = 0;
+                for(uint8_t j = 0; j < 4; ++j)
+                    if(graph[tile][j].length != 0)
+                        value |= 0x1<<j;
+                if(tile != 0){
+                    overworld[tile] = value;
+                }
+                value = 0;
+                for(uint8_t j = 0; j < 4; ++j)
+                    if(graph[tile][j].length != 0)
+                        value |= 0x1<<j;
+                if(tile != 0){
+                    overworld[last_node] = value;
+                }
+                draw_overworld();
+                wait_vbl_done();*/
             }
             // store data for the last visited node
-            if(bits != 2){ // leafs or junctions
+            if(visited != 0 && bits != 2){ // leafs or junctions
                 last_node = tile+1;
                 last_distance = 0;
                 // find out direction which we are going
@@ -261,6 +285,8 @@ void generate_overworld(){
                 }else if(next_tile < tile){
                     last_direction = 3;
                 }
+                write_hex(12,1,last_direction);
+                wait_vbl_done();
             }
             // this can overflow, but we don’t use it in that case
             tile = next_tile;
@@ -277,12 +303,39 @@ void generate_overworld(){
                 }else if(tile > last_tile){
                     direction_index = 3;
                 }
+
+                write_hex(0,0,tile);
+                write_hex(0,1,last_tile);
+                write_hex(3,0,direction_index);
+                write_hex(3,1,last_direction);
+                write_hex(6,1,last_node);
+                write_hex(9,0,visited);
+                write_hex(9,1,next_tile);
+                wait_vbl_done();
                 // add edge to this node
                 --last_node;
                 graph[tile][direction_index].destination = last_node;
                 graph[tile][direction_index].length = last_distance;
                 graph[last_node][last_direction].destination = tile;
                 graph[last_node][last_direction].length = last_distance;
+
+                /*uint8_t value = 0;
+                for(uint8_t j = 0; j < 4; ++j)
+                    if(graph[tile][j].length != 0)
+                        value |= 0x1<<j;
+                if(value != 0){
+                    overworld[tile] = value;
+                }
+                value = 0;
+                for(uint8_t j = 0; j < 4; ++j)
+                    if(graph[last_node][j].length != 0)
+                        value |= 0x1<<j;
+                if(value != 0){
+                    overworld[last_node] = value;
+                }
+                draw_overworld();
+                wait_vbl_done();*/
+
                 last_node = 0;
             }
             if(DEBUG){
@@ -312,6 +365,8 @@ void generate_overworld(){
             tile = next_tile;
         }
     }while(visited);
+    // don't count last twice
+    --last_distance;
     // check start tile
     tile = backtrack[0];
     uint8_t direction_index = 4; // 0-3 are legit indices
@@ -505,6 +560,41 @@ void generate_shortcuts(){
         }
     }
 
+    //rewrite start
+    if(longest.length > 1){
+        src[0].length = 0xFF;
+        src[1].length = 0xFF;
+        dst[0][0].length = 0xFF;
+        dst[0][1].length = 0xFF;
+        tile = longest.destination-1;
+        uint8_t vertical = tile & 0x80;
+        tile &= 0x7F;
+        value = overworld[tile];
+        uint8_t first_tile = tile-(vertical?map_width:1);
+        uint8_t first_value = overworld[first_tile];
+        node = 0;
+        // loop through directions
+        for(uint8_t dir = 1; dir < 0x10; dir <<= 1){
+            // node == 2 would be a junction
+            if(first_value & dir && node < 2){
+                src[node].destination = first_tile;
+                src[node].length = nearest_node(&(src[node].destination), dir);
+                ++node;
+            }
+        }
+        node = 0;
+        // loop through directions
+        for(uint8_t dir = 1; dir < 0x10; dir <<= 1){
+            // node == 2 would be a junction
+            if(value & dir && node < 2){
+                dst[0][node].destination = tile;
+                dst[0][node].length = nearest_node(&(dst[0][node].destination), dir);
+                ++node;
+            }
+        }
+    }
+    //rewrite end
+
     // if a shortcut exists, draw it and add new nodes
     if(longest.length > 1){
         tile = longest.destination-1;
@@ -594,23 +684,35 @@ void generate_shortcuts(){
 
 // generate the shore
 void generate_terrain(){
-    int height = 7;
+    uint8_t height = 7;
+    uint8_t unchanged = 0;
     for(uint8_t x = 0; x < map_width; ++x){
+        ++unchanged;
         switch(rand() & 0x7){
             case 0:
-                ++height;
+                if(height < 7){
+                    ++height;
+                    unchanged = 0;
+                }
                 break;
             case 1:
             case 2:
-                --height;
+                if(height > 5){
+                    --height;
+                    unchanged = 0;
+                }
                 break;
             default:
                 break;
         }
-        if(height==4)
-            height = 5;
-        if(height==8)
-            height = 7;
+        if(unchanged > 2){
+            unchanged = 0;
+            if(height == 7)
+                --height;
+            else
+                ++height;
+
+        }
         for(uint8_t y = height*map_width; y < (8*map_width); y+=map_width){
             overworld[x+y] |= terr_water;
         }
@@ -639,7 +741,7 @@ void generate_map(){
         wait_vbl_done();
         wait_vbl_done();
     }
-    for(uint8_t i = 0; i < 8; ++i){
+    for(uint8_t i = 0; i < 1; ++i){
         generate_shortcuts();
         if(slowmode)
             draw_overworld();

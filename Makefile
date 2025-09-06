@@ -1,4 +1,4 @@
-SDCCBIN=
+SDCCBIN=/home/dabascht/projects/sdcc-code/sdcc/bin/
 GBDKDIR=/opt/gbdk-2020/
 GBDKLIB=$(GBDKDIR)/lib/small/asxxxx/
 MKROM?=$(SDCCBIN)makebin -Z -yc
@@ -15,7 +15,8 @@ MKROM+= -yt 0x03 -ya 1
 BUILDIR=build/
 
 ifeq ($(DEBUG),1)
-CFLAGS += --debug --nolospre --no-peep
+CFLAGS += --debug --nolospre --no-peep --nogcse --nooverlay --noinduction --noloopreverse --noinvariant
+#CFLAGS += --debug --nolospre --no-peep --nogcse
 LD += -y
 endif
 
@@ -42,6 +43,9 @@ $(BUILDIR)%.2bpp: pix/%_gbc.png | $(BUILDIR)
 
 $(BUILDIR)blowharder_%.2bpp: pix/blowharder_%_gbc.png | $(BUILDIR)
 #$(BUILDIR)blowharder_path.2bpp: pix/blowharder_path_grid_gbc.png | $(BUILDIR)
+	$(pngconvert) -h $< -o $@
+
+$(BUILDIR)blowharder_path.2bpp: pix/blowharder_path_grid_gbc.png | $(BUILDIR)
 	$(pngconvert) -h $< -o $@
 
 %_2bpp.c: %.2bpp
